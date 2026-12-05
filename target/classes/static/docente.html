@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal del docente · Colegio San José María</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .barra a { color: white; font-size: 14px; margin-right: 8px; }
+    .accesos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .accesos a { background: var(--azul); color: white; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-size: 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .chips li { background: #eff6ff; border-radius: 6px; padding: 6px 12px; font-size: 14px; }
+    .vacio { color: var(--gris); font-size: 14px; }
+  </style>
+  <script>
+    if (sessionStorage.getItem("rol") !== "DOCENTE") window.location.replace("login.html");
+  </script>
+</head>
+<body>
+  <header class="barra">
+    <span class="titulo">Colegio San José María · Portal del docente</span>
+    <span class="usuario">
+      <span id="usuarioActual"></span>
+      <button type="button" id="btnSalir">Cerrar sesión</button>
+    </span>
+  </header>
+
+  <main>
+    <section>
+      <h2 id="hola">Hola 👋</h2>
+      <p id="especialidad" class="vacio"></p>
+      <div class="accesos">
+        <a href="asistencia.html">Tomar asistencia</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>Mis secciones</h2>
+      <ul class="chips" id="secciones"></ul>
+      <p class="vacio" id="sinSecciones" hidden>Todavía no tienes secciones asignadas. Pide al administrador que arme tu horario.</p>
+    </section>
+
+    <section>
+      <h2>Mi horario</h2>
+      <div class="tabla-scroll">
+        <table>
+          <thead><tr><th>Día</th><th>Hora</th><th>Curso</th><th>Sección</th></tr></thead>
+          <tbody id="tablaHorario"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const hora = (h) => String(h ?? "").slice(0, 5);
+    const nombreDia = { LUNES: "Lunes", MARTES: "Martes", MIERCOLES: "Miércoles", JUEVES: "Jueves", VIERNES: "Viernes" };
+
+    $("usuarioActual").textContent = sessionStorage.getItem("correo") || "";
+    $("btnSalir").addEventListener("click", () => {
+      fetch("/api/auth/logout", { method: "POST", keepalive: true });
+      sessionStorage.clear();
+      window.location.href = "login.html";
+    });
+
+    async function pedir(url) {
+      try {
+        const res = await fetch(url);
+        if (res.status === 401) { sessionStorage.clear(); window.location.replace("login.html"); return null; }
+        return res.ok ? await res.json() : null;
+      } catch (e) { return null; }
+    }
+
+    (async () => {
+      const yo = await pedir("/api/docente/me");
+      if (yo) {
+        $("hola").textContent = "Hola, " + yo.nombres + " 👋";
+        $("especialidad").textContent = "Especialidad: " + yo.especialidad;
+      }
+
+      const secciones = (await pedir("/api/docente/mis-secciones")) || [];
+      $("secciones").innerHTML = secciones.map((s) => "<li>" + esc(s.gradoNombre + " - Sección " + s.nombre) + "</li>").join("");
+      $("sinSecciones").hidden = secciones.length > 0;
+
+      const horario = (await pedir("/api/docente/mi-horario")) || [];
+      $("tablaHorario").innerHTML = horario.map((h) =>
+        "<tr><td>" + esc(nombreDia[h.diaSemana] || h.diaSemana) + "</td><td>" + esc(hora(h.horaInicio) + " - " + hora(h.horaFin)) +
+        "</td><td>" + esc(h.cursoNombre) + "</td><td>" + esc(h.seccionNombre) + "</td></tr>").join("");
+    })();
+  </script>
+</body>
+</html>
